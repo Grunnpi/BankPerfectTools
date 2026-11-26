@@ -32,6 +32,18 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
             return "";
     }
 
+    private static Double parseAmount(String montant)
+    {
+        try
+        {
+            return Double.parseDouble(montant.replace("--", "-").replace(",", ".").replace(" ", ""));
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
+    }
+
     public List<Statement> prepare(BankFile bankFile, List<String> lines, Map<String, String> mapping,
             final String accountSignature)
     {
@@ -39,6 +51,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
 
 
         List<Statement> listStatement = new ArrayList<Statement>();
+        List<Double> legacyAmounts = new ArrayList<Double>();
         {
             int nbLine = 0;
 
@@ -53,6 +66,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
             String theDateTransactionLast = "";
             String theDateTransactionLastFormatted = "";
             String theMontant = "";
+            String theMontantLegacy = "";
 
             String theDecompte = "";
             String theDateTraitement = "";
@@ -68,6 +82,21 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
             for (String line : lines)
             {
                 nbLine++;
+
+                // Debit/Credit column marker added by FileHelper.readFullPdf (layout mode)
+                boolean columnKnown = false;
+                boolean isCreditColumn = false;
+                if (line.endsWith(" ##C"))
+                {
+                    columnKnown = true;
+                    isCreditColumn = true;
+                    line = line.substring(0, line.length() - 4);
+                }
+                else if (line.endsWith(" ##D"))
+                {
+                    columnKnown = true;
+                    line = line.substring(0, line.length() - 4);
+                }
 
                 // Mapping desc
                 for (Map.Entry<String, String> entry : mapping.entrySet())
@@ -87,18 +116,18 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
 
                 if (!immoOwnerFound)
                 {
-                    // 1er ligne, num décompte + date
-                    if (line.contains("SCI JEMASARAEL") && (line.contains("Relevé") || line.contains("Principal") || line.contains("SCI JEMASARAEL") && line.contains(" du ")))
+                    // 1er ligne, num d\u00e9compte + date
+                    if (line.contains("SCI JEMASARAEL") && (line.contains("Relev\u00e9") || line.contains("Principal") || line.contains("SCI JEMASARAEL") && line.contains(" du ")))
                     {
-                        line = StringUtils.substringAfterLast(line, "Décompte n°");
+                        line = StringUtils.substringAfterLast(line, "D\u00e9compte n\u00b0");
                         line = line.trim();
                         theOwner = "SCI JEMASARAEL";
                         immoOwnerFound = true;
                     }
                     else if ((line.contains("Mr & Mme GRUNNAGEL") || line.contains("Mr & Mme   GRUNNAGEL")) && line
-                            .contains("Relevé"))
+                            .contains("Relev\u00e9"))
                     {
-                        line = StringUtils.substringAfterLast(line, "n°");
+                        line = StringUtils.substringAfterLast(line, "n\u00b0");
                         line = line.trim();
                         theOwner = "Mr & Mme GRUNNAGEL";
                         immoOwnerFound = true;
@@ -130,7 +159,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                                 final String statementDay = theDateTraitement.substring(0, 2);
 
                                 targetFilename =
-                                        statementYear + "-" + statementMonth + "-" + statementDay + "-#THE_BIEN#-Décompte n°" + theDecompte + ".pdf"; //+ bankFile.getFile().getName();
+                                        statementYear + "-" + statementMonth + "-" + statementDay + "-#THE_BIEN#-D\u00e9compte n\u00b0" + theDecompte + ".pdf"; //+ bankFile.getFile().getName();
                             }
 
                             bankFile.setToMoveToArchive(true);
@@ -258,9 +287,9 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                     bankFile.setTargetName(bankFile.getTargetName().replace("#THE_BIEN#", theBien));
                 }
                 else if (line.startsWith("Loyer ") || line.startsWith("Provision charges courantes ") || line
-                        .startsWith("Garantie loyers impayés (GLI)") || line.startsWith("Honoraires de gestion ")
-                        || line.startsWith("Assurance loyers impayés") || line.startsWith("Garantie des loyers") || line
-                        .startsWith("Dépôt de garantie")
+                        .startsWith("Garantie loyers impay\u00e9s (GLI)") || line.startsWith("Honoraires de gestion ")
+                        || line.startsWith("Assurance loyers impay\u00e9s") || line.startsWith("Garantie des loyers") || line
+                        .startsWith("D\u00e9p\u00f4t de garantie")
                         || isStuffBail)
                 {
                     theDescription = "";
@@ -287,21 +316,21 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                             line = subDateMonth + line.substring(posAu + posAu + 4);
                         }
                     }
-                    else if (line.startsWith("Dépôt de garantie (conservé)"))
+                    else if (line.startsWith("D\u00e9p\u00f4t de garantie (conserv\u00e9)"))
                     {
-                        theOperation = "Dépot de garantie";
-                        line = line.replace("Dépôt de garantie (conservé", "");
+                        theOperation = "D\u00e9pot de garantie";
+                        line = line.replace("D\u00e9p\u00f4t de garantie (conserv\u00e9", "");
                         line = StringUtils.substringAfter(line, ") ");
                         line = theDateTransactionLast + " 5,84 " + line;
-                        theAdditionalComment = " (conservé)";
+                        theAdditionalComment = " (conserv\u00e9)";
                         oneTimeNegativeSign = true;
                     }
-                    else if (line.startsWith("Dépôt de garantie"))
+                    else if (line.startsWith("D\u00e9p\u00f4t de garantie"))
                     {
-                        theOperation = "Dépot de garantie";
-                        line = line.replace("Dépôt de garantie", "");
+                        theOperation = "D\u00e9pot de garantie";
+                        line = line.replace("D\u00e9p\u00f4t de garantie", "");
                         line = theDateTransactionLast + " 5,84 " + line;
-                        theAdditionalComment = " (versé)";
+                        theAdditionalComment = " (vers\u00e9)";
                     }
                     else if (line.startsWith("Loyer "))
                     {
@@ -324,19 +353,19 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                             line = subDateMonth + line.substring(posAu + posAu + 4);
                         }
                     }
-                    else if (line.startsWith("Garantie loyers impayés (GLI)"))
+                    else if (line.startsWith("Garantie loyers impay\u00e9s (GLI)"))
                     {
                         theOperation = "Assurance";
-                        line = line.replace("Garantie loyers impayés (GLI) ", "");
+                        line = line.replace("Garantie loyers impay\u00e9s (GLI) ", "");
                         line = StringUtils.substringAfter(line, ") ");
                         line = theDateTransactionLast + " 5,84 " + line;
-                        theAdditionalComment = " (garantie des loyers impayés (GLI))";
+                        theAdditionalComment = " (garantie des loyers impay\u00e9s (GLI))";
                     }
-                    else if (line.startsWith("Assurance loyers impayés"))
+                    else if (line.startsWith("Assurance loyers impay\u00e9s"))
                     {
                         theOperation = "Assurance";
-                        line = line.replace("Assurance loyers impayés ", theDateTransactionLast + " 5,84 ");
-                        theAdditionalComment = " (assurance loyer impayés)";
+                        line = line.replace("Assurance loyers impay\u00e9s ", theDateTransactionLast + " 5,84 ");
+                        theAdditionalComment = " (assurance loyer impay\u00e9s)";
                     }
                     else if (line.startsWith("Garantie des loyers"))
                     {
@@ -354,7 +383,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                         theOperation = "Frais";
                         line = theDateTransactionLast + " 5,84 " + StringUtils.substringAfterLast(line, " ");
                     }
-                    else if (line.startsWith("Frais d'état des lieux "))
+                    else if (line.startsWith("Frais d'\u00e9tat des lieux "))
                     {
                         theOperation = "Frais";
                         line = theDateTransactionLast + " 5,84 " + StringUtils.substringAfterLast(line, " ");
@@ -365,17 +394,17 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                         theDescription = "Solde Charges courantes";
                         oneTimeNegativeSign = true;
                     }
-                    else if (line.contains("Remb. Dépôt de garantie (conservé)"))
+                    else if (line.contains("Remb. D\u00e9p\u00f4t de garantie (conserv\u00e9)"))
                     {
-                        theOperation = "Dépot de garantie";
-                        line = line.replace("Remb. Dépôt de garantie (conservé)",
-                                "Remb. Dépôt de garantie (conservé) 7,00");
+                        theOperation = "D\u00e9pot de garantie";
+                        line = line.replace("Remb. D\u00e9p\u00f4t de garantie (conserv\u00e9)",
+                                "Remb. D\u00e9p\u00f4t de garantie (conserv\u00e9) 7,00");
                         oneTimeNegativeSign = true;
                     }
-                    else if (line.contains("Remb. Dépôt de garantie"))
+                    else if (line.contains("Remb. D\u00e9p\u00f4t de garantie"))
                     {
-                        line = line.replace("Remb. Dépôt de garantie", "Remb. Dépôt de garantie 7,00");
-                        theOperation = "Dépot de garantie";
+                        line = line.replace("Remb. D\u00e9p\u00f4t de garantie", "Remb. D\u00e9p\u00f4t de garantie 7,00");
+                        theOperation = "D\u00e9pot de garantie";
                     }
                     else
                     {
@@ -427,11 +456,11 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                         String mois = dateSplit[0];
                         if (mois.equals("AOUT"))
                         {
-                            mois = "Août";
+                            mois = "Ao\u00fbt";
                         }
                         else if (mois.equals("DECEMBRE"))
                         {
-                            mois = "Décembre";
+                            mois = "D\u00e9cembre";
                         }
 
                         try {
@@ -482,11 +511,18 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                     }
                     else
                     {
-                        if (line.contains("(conservé)")) {
+                        if (line.contains("(conserv\u00e9)")) {
                             theMontant = !theSignePositive ? afterDateSplited : "-" + afterDateSplited;
                         } else {
                             theMontant = theSignePositive ? afterDateSplited : "-" + afterDateSplited;
                         }
+                    }
+
+                    theMontantLegacy = theMontant;
+                    if (columnKnown)
+                    {
+                        // sign from the PDF column: credit = +, debit = -
+                        theMontant = (isCreditColumn ? "" : "-") + StringUtils.removeStart(afterDateSplited, "-");
                     }
 
                     isRealLine = true;
@@ -499,6 +535,11 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
 
                     theMontant = StringUtils.substringAfterLast(line, " ");
                     theMontant = theSignePositive ? theMontant : "-" + theMontant;
+                    theMontantLegacy = theMontant;
+                    if (columnKnown)
+                    {
+                        theMontant = (isCreditColumn ? "" : "-") + StringUtils.removeStart(StringUtils.substringAfterLast(line, " "), "-");
+                    }
 
                     isRealLine = true;
                     LOG.info("realLine.ecritureLot [{}] [{}]", fullLine, theMontant);
@@ -507,7 +548,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                     {
                         theOperation = "Entretien";
                     }
-                    else if (theDescription.contains("Frais d'état des lieux"))
+                    else if (theDescription.contains("Frais d'\u00e9tat des lieux"))
                     {
                         theOperation = "Frais";
                     }
@@ -550,6 +591,7 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
                     LOG.debug("add [{}] [{}][{}] [{}]", statement.getStatementDate(), statement.getTier(), statement.getDescription(), statement.getStatementDate());
 
                     listStatement.add(statement);
+                    legacyAmounts.add(parseAmount(theMontantLegacy));
                 }
             }
 
@@ -581,6 +623,28 @@ public class ImmoParser extends AbstractParser implements IStatementPreparator
             {
                 theSolde = theSolde.replace(" ", "").replace(",", ".");
                 Double amountTotal = Double.parseDouble(theSolde);
+                if (!areEqualByThreeDecimalPlaces(amountTotal, amountTotalComputed))
+                {
+                    // column-based signs do not match the solde: try the legacy (section-based) signs
+                    double legacyTotal = 0.0;
+                    for (Double legacyAmount : legacyAmounts)
+                    {
+                        if (legacyAmount != null)
+                        {
+                            legacyTotal += legacyAmount;
+                        }
+                    }
+                    if (areEqualByThreeDecimalPlaces(amountTotal, legacyTotal))
+                    {
+                        LOG.warn("Column signs total [{}] <> solde [{}], legacy signs match : use legacy signs", amountTotalComputed, amountTotal);
+                        for (int i = 0; i < listStatement.size(); i++)
+                        {
+                            Double legacyAmount = legacyAmounts.get(i);
+                            listStatement.get(i).setAmount(legacyAmount != null ? legacyAmount : 0.0);
+                        }
+                        amountTotalComputed = legacyTotal;
+                    }
+                }
                 DecimalFormat df = new DecimalFormat("#.00");
                 if (areEqualByThreeDecimalPlaces(amountTotal, amountTotalComputed))
                 {

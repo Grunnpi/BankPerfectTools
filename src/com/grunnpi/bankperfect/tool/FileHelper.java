@@ -108,17 +108,34 @@ public class FileHelper
             // lines to ignore
             String[] strings = readFileArray(exclude);
 
+            // layout mode: position (in the raw line) of the middle of the "Credit" column header
+            int creditColumnMiddle = -1;
+
             StringTokenizer stringTokenizer = new StringTokenizer(parsedText);
             while (stringTokenizer.hasMoreTokens())
             {
-                String s = stringTokenizer.nextToken("\r\n");
-                s = StringUtils.trimToEmpty(s);
+                final String rawLine = stringTokenizer.nextToken("\r\n");
+                String s = StringUtils.trimToEmpty(rawLine);
                 if (!StringUtils.startsWithAny(s, strings) && !StringUtils.isEmpty(s))
                 {
                     if (layoutStripper)
                     {
+                        final String creditHeader = "Cr\u00e9dit";
+                        final int creditHeaderPos = rawLine.indexOf(creditHeader);
+                        if (creditHeaderPos >= 0 && rawLine.contains("D\u00e9bit"))
+                        {
+                            // table header : remember where the credit column is
+                            creditColumnMiddle = creditHeaderPos + creditHeader.length() / 2;
+                        }
+                        String columnMarker = "";
+                        if (creditColumnMiddle >= 0 && s.matches(".*\\d,\\d\\d$"))
+                        {
+                            // amount right-aligned : its end tells debit (left) or credit (right)
+                            final int amountEnd = rawLine.replaceAll("\\s+$", "").length();
+                            columnMarker = amountEnd > creditColumnMiddle ? " ##C" : " ##D";
+                        }
 //                        LOG.info("strip*[{}]",s);
-                        s = s.trim().replaceAll(" +", " ");
+                        s = s.trim().replaceAll(" +", " ") + columnMarker;
 //                        LOG.info("strip+[{}]",s);
                     }
                     //                    LOG.info("{}",s);

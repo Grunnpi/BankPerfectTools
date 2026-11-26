@@ -109,7 +109,13 @@ public class CreditCardParser extends AbstractParser implements IStatementPrepar
                             if (StringUtils.isEmpty(couldBeAmount)) {
                                 LOG.error("No amount [{}] on line [{}]", couldBeAmount, fullLine);
                             }  else {
-                                amount = Double.parseDouble(couldBeAmount);
+                                try{
+                                    amount = Double.parseDouble(couldBeAmount);
+                                }
+                                catch (Exception e){
+                                    amount = -1.0;
+                                    LOG.error("No amount convertion [{}] on line [{}]", couldBeAmount, fullLine);
+                                }
                                 description = StringUtils.substring(line.trim(), 0, StringUtils.lastIndexOf(line.trim(), " ")).trim();
                             }
                         }
